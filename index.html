@@ -14,7 +14,6 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="旅行記帳">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
-    <!-- iOS Splash 顏色用 meta 背景代替（不需靜態圖） -->
     <meta name="msapplication-TileColor" content="#1a1a2e">
 
     <!-- ── Android Chrome ── -->
@@ -25,29 +24,30 @@
     <meta name="description" content="拍照辨識日文收據，自動換算日圓台幣，離線也能記帳">
 
     <!-- ── SheetJS (Excel 匯出) ── -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
 
     <style>
-        /* ── 基礎 & Safe Area（iPhone 瀏海 / 底部手勢條）── */
+        /* ── 基礎 & Safe Area ── */
         * { box-sizing: border-box; }
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             padding: 20px;
             padding-top: calc(20px + env(safe-area-inset-top));
             padding-bottom: calc(20px + env(safe-area-inset-bottom));
-            padding-left:  calc(20px + env(safe-area-inset-left));
+            padding-left: calc(20px + env(safe-area-inset-left));
             padding-right: calc(20px + env(safe-area-inset-right));
             max-width: 500px; margin: auto;
             background-color: #f4f6f8; color: #333;
         }
-        .card { background: #fff; padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .card { background: #fff; padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.08); margin-bottom: 20px; }
         .input-group { margin-bottom: 15px; }
-        .input-group label { display: block; margin-bottom: 5px; font-weight: bold; }
+        .input-group label { display: block; margin-bottom: 5px; font-weight: bold; font-size: 0.95em; }
         input[type="number"], input[type="text"], input[type="date"], select {
             width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 8px;
-            font-size: 16px;
+            font-size: 16px; background-color: #fff;
             -webkit-appearance: none; appearance: none;
         }
+        input:focus, select:focus { outline: none; border-color: #007bff; box-shadow: 0 0 0 2px rgba(0,123,255,0.15); }
         button {
             width: 100%; padding: 14px; background-color: #007bff;
             color: white; border: none; border-radius: 8px;
@@ -56,13 +56,22 @@
             touch-action: manipulation;
         }
         button:active { opacity: 0.85; }
-        .preview { max-width: 100%; margin-top: 10px; display: none; border-radius: 8px; }
+        button:disabled { background-color: #9ec5fe; cursor: not-allowed; }
+        .preview { max-width: 100%; max-height: 260px; object-fit: contain; margin-top: 10px; display: none; border-radius: 8px; border: 1px solid #eee; }
         .currency-display { font-size: 1.5em; font-weight: bold; color: #d9534f; }
-        .rate-info { font-size: 0.8em; color: #777; }
-        .record-item { border-bottom: 1px solid #eee; padding: 10px 0; display: flex; justify-content: space-between; align-items: center; }
-        .record-img { width: 50px; height: 50px; object-fit: cover; border-radius: 4px; margin-right: 10px; flex-shrink: 0; }
+        .rate-info { font-size: 0.8em; color: #666; display: flex; justify-content: space-between; align-items: center; }
+        
+        /* 歷史紀錄項目 */
+        .record-item { border-bottom: 1px solid #eee; padding: 12px 0; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+        .record-item:last-child { border-bottom: none; }
+        .record-img { width: 52px; height: 52px; object-fit: cover; border-radius: 6px; flex-shrink: 0; border: 1px solid #eee; cursor: pointer; }
+        .del-btn {
+            width: auto; padding: 4px 8px; margin-top: 4px;
+            background: #f8f9fa; color: #dc3545; border: 1px solid #f1aeb5;
+            font-size: 12px; border-radius: 4px;
+        }
 
-        /* 安裝橫幅 (iOS / Android 通用) */
+        /* 安裝橫幅 */
         #installBanner {
             display: none; background: #1a1a2e; color: #fff;
             padding: 12px 16px; border-radius: 10px;
@@ -122,14 +131,20 @@
         .tag-購物 { background: #f8d7da; color: #721c24; }
         .tag-住宿 { background: #d4edda; color: #155724; }
         .tag-其他 { background: #e2e3e5; color: #383d41; }
+
+        /* 圖片放大檢視 Modal */
+        #imgModal {
+            display: none; position: fixed; inset: 0;
+            background: rgba(0,0,0,0.85); z-index: 10000;
+            justify-content: center; align-items: center; padding: 20px;
+        }
+        #imgModal img { max-width: 100%; max-height: 90vh; border-radius: 8px; }
     </style>
 </head>
 <body>
 
-<!-- 離線提示條 -->
 <div id="offlineBar">📵 目前離線，OCR 辨識與匯率更新需要網路連線</div>
 
-<!-- 安裝橫幅（Android 顯示安裝按鈕，iOS 顯示操作說明） -->
 <div id="installBanner">
     <span id="installBannerText">📲 點「分享」→「加入主畫面」即可安裝 App</span>
     <button class="install-btn" id="installBtn" onclick="triggerInstall()" style="display:none;">📲 安裝 App</button>
@@ -138,17 +153,18 @@
 
 <h2 style="text-align:center;">📸 旅行記帳</h2>
 
-<!-- 記帳表單 -->
 <div class="card">
-    <div class="rate-info" id="rateInfo">正在獲取最新匯率...</div>
+    <div class="rate-info">
+        <span id="rateInfo">正在獲取最新匯率...</span>
+    </div>
 
     <div class="input-group" style="margin-top:15px;">
-        <label>1. 選擇收據圖片：</label>
+        <label>1. 選擇或拍攝收據：</label>
         <input type="file" id="cameraInput" accept="image/*">
     </div>
 
     <img id="imagePreview" class="preview" alt="收據預覽">
-    <p  id="statusText" style="color:#007bff;font-weight:bold;font-size:0.9em;min-height:1.2em;"></p>
+    <p id="statusText" style="color:#007bff;font-weight:bold;font-size:0.9em;min-height:1.2em;margin:8px 0;"></p>
 
     <div class="input-group">
         <label>分類:</label>
@@ -163,7 +179,7 @@
 
     <div class="input-group">
         <label>日圓 (JPY):</label>
-        <input type="number" id="jpyInput" inputmode="numeric" placeholder="辨識結果會填入此，也可手動修改">
+        <input type="number" id="jpyInput" inputmode="numeric" min="0" step="1" placeholder="辨識結果會填入此，也可手動修改">
     </div>
 
     <div class="input-group">
@@ -211,39 +227,66 @@
     <div id="recordList"></div>
 </div>
 
+<!-- 圖片放大檢視視窗 -->
+<div id="imgModal" onclick="this.style.display='none'">
+    <img id="modalImg" src="" alt="放大收據">
+</div>
+
 <canvas id="compressCanvas" style="display:none;"></canvas>
 
 <script>
 const API_KEY = 'K88343483088957';
 
 // DOM
-const rateInfo       = document.getElementById('rateInfo');
-const cameraInput    = document.getElementById('cameraInput');
-const imagePreview   = document.getElementById('imagePreview');
-const statusText     = document.getElementById('statusText');
-const categoryInput  = document.getElementById('categoryInput');
-const jpyInput       = document.getElementById('jpyInput');
-const twdDisplay     = document.getElementById('twdDisplay');
-const noteInput      = document.getElementById('noteInput');
-const storeInput        = document.getElementById('storeInput');
-const receiptDateInput  = document.getElementById('receiptDateInput');
-const saveBtn           = document.getElementById('saveBtn');
-const recordList     = document.getElementById('recordList');
-const historyCard    = document.getElementById('historyCard');
-const summaryCard    = document.getElementById('summaryCard');
-const importInput    = document.getElementById('importInput');
-const compressCanvas = document.getElementById('compressCanvas');
-const ctx            = compressCanvas.getContext('2d');
+const rateInfo         = document.getElementById('rateInfo');
+const cameraInput      = document.getElementById('cameraInput');
+const imagePreview     = document.getElementById('imagePreview');
+const statusText       = document.getElementById('statusText');
+const categoryInput    = document.getElementById('categoryInput');
+const jpyInput         = document.getElementById('jpyInput');
+const twdDisplay       = document.getElementById('twdDisplay');
+const noteInput        = document.getElementById('noteInput');
+const storeInput       = document.getElementById('storeInput');
+const receiptDateInput = document.getElementById('receiptDateInput');
+const saveBtn          = document.getElementById('saveBtn');
+const recordList       = document.getElementById('recordList');
+const historyCard      = document.getElementById('historyCard');
+const summaryCard      = document.getElementById('summaryCard');
+const importInput      = document.getElementById('importInput');
+const compressCanvas   = document.getElementById('compressCanvas');
+const ctx              = compressCanvas.getContext('2d');
 
 let currentRate = 0.21;
-let currentImageBase64 = '';
-let deferredPrompt = null; // Android 安裝 prompt
+let currentThumbBase64 = ''; // 存入 localStorage 的輕量縮圖
+let deferredPrompt = null;
+
+// ── 工具函式 ──────────────────────────────────────────────
+// 取得本地 YYYY-MM-DD（避免 UTC 時差問題）
+function getLocalDateStr(dateObj = new Date()) {
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const d = String(dateObj.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+// 防止 XSS 跳脫字元
+function escapeHTML(str) {
+    if (!str) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+// 預設消費日期為今天
+receiptDateInput.value = getLocalDateStr();
 
 // ── Service Worker 註冊 ───────────────────────────────────
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js')
-            .then(reg => console.log('SW registered:', reg.scope))
             .catch(err => console.warn('SW failed:', err));
     });
 }
@@ -257,11 +300,10 @@ window.addEventListener('online',  updateOnlineStatus);
 window.addEventListener('offline', updateOnlineStatus);
 updateOnlineStatus();
 
-// ── Android PWA 安裝提示 ──────────────────────────────────
+// ── PWA 安裝提示 ──────────────────────────────────────────
 window.addEventListener('beforeinstallprompt', e => {
-    e.preventDefault();   // 攔截瀏覽器自動橫幅
+    e.preventDefault();
     deferredPrompt = e;
-
     if (!localStorage.getItem('install_banner_dismissed')) {
         document.getElementById('installBannerText').textContent = '✨ 可將此 App 安裝到主畫面，離線也能使用！';
         document.getElementById('installBtn').style.display = 'inline-block';
@@ -269,26 +311,20 @@ window.addEventListener('beforeinstallprompt', e => {
     }
 });
 
-// 點「安裝 App」按鈕 → 觸發原生安裝對話框
 async function triggerInstall() {
     if (!deferredPrompt) return;
     deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    console.log('PWA install outcome:', outcome);
+    await deferredPrompt.userChoice;
     deferredPrompt = null;
     dismissBanner();
 }
-
-// 安裝成功後隱藏橫幅
 window.addEventListener('appinstalled', () => dismissBanner());
 
-// ── iOS PWA 安裝提示 ──────────────────────────────────────
 function isIOS() {
     return /iphone|ipad|ipod/i.test(navigator.userAgent);
 }
 function isInStandaloneMode() {
-    return window.matchMedia('(display-mode: standalone)').matches
-        || window.navigator.standalone === true;
+    return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 }
 function dismissBanner() {
     document.getElementById('installBanner').style.display = 'none';
@@ -303,10 +339,11 @@ if (isIOS() && !isInStandaloneMode() && !localStorage.getItem('install_banner_di
 async function initExchangeRate() {
     try {
         const res  = await fetch('https://open.er-api.com/v6/latest/JPY');
+        if (!res.ok) throw new Error('Network error');
         const data = await res.json();
         currentRate = data.rates.TWD;
         localStorage.setItem('saved_jpy_twd_rate', currentRate);
-        localStorage.setItem('saved_rate_time', new Date().toLocaleString());
+        localStorage.setItem('saved_rate_time', new Date().toLocaleString('zh-TW'));
         rateInfo.innerText = `目前匯率: 1 JPY ≈ ${currentRate.toFixed(4)} TWD（線上更新）`;
     } catch {
         const savedRate = localStorage.getItem('saved_jpy_twd_rate');
@@ -318,6 +355,8 @@ async function initExchangeRate() {
             rateInfo.innerText = `無法連線，使用預設匯率 1 JPY ≈ ${currentRate} TWD`;
         }
     }
+    // 匯率更新後若已有輸入金額則同步換算
+    if (jpyInput.value) jpyInput.dispatchEvent(new Event('input'));
 }
 
 jpyInput.addEventListener('input', () => {
@@ -325,94 +364,73 @@ jpyInput.addEventListener('input', () => {
     twdDisplay.innerText = `NT$ ${Math.round(jpy * currentRate).toLocaleString()}`;
 });
 
-// ── OCR 金額擷取（加強版：排除 IC 卡餘額）────────────────
+// ── OCR 金額擷取（加強版：排除 IC 卡餘額與找零）───────────
 function extractAmountFromOCR(text) {
-    // ── Step 0：正規化 ──────────────────────────────────────
     const normalized = text
         .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
         .replace(/[¥￥]/g, '¥')
         .replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 
-    // ── Step 1：標記需要「整行忽略」的關鍵字 ────────────────
-    // 這些行的數字絕對不是消費金額
     const IGNORE_LINE_KEYWORDS = [
-        // IC 卡餘額
         '残額', '残高', 'ざんだか', 'SF残額', 'SF残高',
         'チャージ残額', 'チャージ残高', '入金残額', '電子マネー残高',
         'ポイント残高', '残ポイント',
-        // 找零
         'お釣り', 'お釣', 'おつり', '釣銭', 'つり銭',
-        // 支付前現金 / 預收
         'お預り', 'おあずかり', '預り', 'お預かり',
-        // IC 卡支付金額（這是扣款，不是總計）
         'IC支払', 'IC利用', '電子マネー支払', 'Suica支払',
         'PASMO支払', 'ICOCA支払', 'nanaco支払', 'Edy支払',
         'iD支払', 'QUICPay支払',
-        // 消費稅單獨列（內稅，不是總計）
         '内消費税', '内税', '（内税）', '(内税)',
     ];
 
-    // ── Step 2：找出「應該忽略的行」的 index 集合 ────────────
     const lines = normalized.split('\n').map(l => l.trim()).filter(l => l.length > 0);
     const ignoredLineIdx = new Set();
     lines.forEach((line, i) => {
         if (IGNORE_LINE_KEYWORDS.some(kw => line.includes(kw))) {
             ignoredLineIdx.add(i);
-            // 同時忽略緊接的下一行（有時餘額數字在關鍵字的下一行）
             ignoredLineIdx.add(i + 1);
         }
     });
 
-    // 輔助：從一行文字中取出最大數字（忽略行則回傳 -1）
     function getMaxNum(line) {
         const nums = line.match(/\d[\d,]*/g);
         if (!nums) return -1;
         return Math.max(...nums.map(n => parseInt(n.replace(/,/g, ''), 10)));
     }
 
-    // ── Step 3：優先關鍵字搜尋（合計 / 請求額 等）───────────
-    // 優先順序：合計 > お買上額 > 請求額 > お会計 > 小計
     const PRIORITY_KW = ['合計', '合 計', 'お買上額', '請求額', 'お会計'];
     const FALLBACK_KW = ['小計'];
 
     for (const kw of [...PRIORITY_KW, ...FALLBACK_KW]) {
         for (let i = 0; i < lines.length; i++) {
-            if (ignoredLineIdx.has(i)) continue;         // 忽略餘額等行
+            if (ignoredLineIdx.has(i)) continue;
             if (!lines[i].includes(kw)) continue;
 
-            // 同一行找數字
             const inlineMax = getMaxNum(lines[i]);
             if (inlineMax >= 10) return inlineMax;
 
-            // 跨行：往後最多 3 行（同樣跳過忽略行）
             for (let j = i + 1; j <= i + 3 && j < lines.length; j++) {
                 if (ignoredLineIdx.has(j)) continue;
                 const nextNums = lines[j].match(/[¥]?\s*(\d[\d,]*)/g);
                 if (nextNums) {
-                    const max = Math.max(...nextNums.map(n =>
-                        parseInt(n.replace(/[¥\s,]/g, ''), 10)
-                    ));
+                    const max = Math.max(...nextNums.map(n => parseInt(n.replace(/[¥\s,]/g, ''), 10)));
                     if (max >= 10) return max;
                 }
             }
         }
     }
 
-    // ── Step 4：全文搜尋 ¥數字，排除忽略行後取最大值 ────────
     let yenMax = 0;
     lines.forEach((line, i) => {
         if (ignoredLineIdx.has(i)) return;
         const yenNums = line.match(/[¥]\s*(\d[\d,]+)/g);
         if (yenNums) {
-            const max = Math.max(...yenNums.map(s =>
-                parseInt(s.replace(/[¥\s,]/g, ''), 10)
-            ));
+            const max = Math.max(...yenNums.map(s => parseInt(s.replace(/[¥\s,]/g, ''), 10)));
             if (max > yenMax) yenMax = max;
         }
     });
     if (yenMax >= 10) return yenMax;
 
-    // ── Step 5：最後手段 — 所有數字取最大（排除忽略行）──────
     let allMax = 0;
     lines.forEach((line, i) => {
         if (ignoredLineIdx.has(i)) return;
@@ -428,62 +446,49 @@ function extractStoreFromOCR(text) {
         .replace(/\r\n/g, '\n').replace(/\r/g, '\n')
         .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
 
-    const lines = normalized.split('\n')
-        .map(l => l.trim())
-        .filter(l => l.length > 0);
+    const lines = normalized.split('\n').map(l => l.trim()).filter(l => l.length > 0);
 
-    // ── 策略 1：找「店名」「店舗名」「屋号」等明確標籤 ──────
     const storeLabelKw = ['店名', '店舗名', '屋号', 'ストア名', 'お店'];
     for (const line of lines) {
         for (const kw of storeLabelKw) {
             if (line.includes(kw)) {
-                // 同行冒號後取店名
                 const m = line.match(/[：:]\s*(.+)/);
                 if (m && m[1].trim().length >= 2) return m[1].trim();
             }
         }
     }
 
-    // ── 策略 2：收據最頂部幾行就是店名 ────────────────────
-    // 取最前面第一個「非雜訊、非太短」的行，而非最長的行
-    // 因為商品名稱比店名長，取最長會抓錯
     const NOISE_KW = [
         'TEL', 'FAX', 'Tel', 'Fax', '電話', '〒', 'http', 'www',
         '登録番号', '登録No', '適格', 'インボイス', 'T9-', 'T8-',
         '営業', '定休', '受付', 'thank', 'Thank', 'ありがとう',
         'レシート', '領収', '明細', 'No.', 'NO.', 'レジ',
-        '店:', '店：', '004', '001', '002', '003',  // 店號行
-        '<', '>', '＜', '＞', '《', '》',            // 標題裝飾框
+        '店:', '店：', '004', '001', '002', '003',
+        '<', '>', '＜', '＞', '《', '》',
         '領収書', '収書', '請求書', '納品書',
         '印', '※', '◆', '●',
     ];
 
-    // 額外：若一行有太多 ¥ 或數字，幾乎是商品/金額行
     function isProductLine(line) {
-        // 含 ¥ 且有數字 → 商品金額行
         if (/[¥￥]/.test(line) && /\d/.test(line)) return true;
-        // 超過 40% 是數字 → 數字密集行（條碼、電話等）
         const digits = (line.match(/\d/g) || []).length;
         if (digits / line.length > 0.4) return true;
         return false;
     }
 
-    // 找收據前 10 行中，第一個符合「像店名」的行
     const topLines = lines.slice(0, 10);
     for (const line of topLines) {
         if (line.length < 2) continue;
         if (NOISE_KW.some(kw => line.includes(kw))) continue;
-        if (/\d{2,4}[-－]\d{2,4}[-－]\d{3,4}/.test(line)) continue; // 電話格式
-        if (/^[\d\s\-\(\)\/\\.,＊※◆●▶【】「」\*]+$/.test(line)) continue; // 純符號/數字
+        if (/\d{2,4}[-－]\d{2,4}[-－]\d{3,4}/.test(line)) continue;
+        if (/^[\d\s\-\(\)\/\\.,＊※◆●▶【】「」\*]+$/.test(line)) continue;
         if (isProductLine(line)) continue;
 
-        // 清理前後裝飾符號
         const clean = line.replace(/^[★☆◆●▶【】「」※◎○\s＊\*]+/, '')
                           .replace(/[★☆◆●▶【】「」※◎○\s＊\*]+$/, '')
                           .trim();
         if (clean.length >= 2) return clean;
     }
-
     return '';
 }
 
@@ -494,15 +499,10 @@ function extractDateFromOCR(text) {
         .replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 
     const patterns = [
-        // 2024年03月14日 / 2024年3月14日
         { re: /(\d{4})[年](\d{1,2})[月](\d{1,2})[日]?/, y:1, m:2, d:3 },
-        // 2024/03/14 or 2024-03-14
         { re: /(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/, y:1, m:2, d:3 },
-        // 令和xx年mm月dd日
         { re: /令和(\d{1,2})[年\/](\d{1,2})[月\/](\d{1,2})[日]?/, reiwa:true, y:1, m:2, d:3 },
-        // 平成xx年mm月dd日
         { re: /平成(\d{1,2})[年\/](\d{1,2})[月\/](\d{1,2})[日]?/, heisei:true, y:1, m:2, d:3 },
-        // 24/03/14（2位年）
         { re: /(\d{2})[\/](\d{1,2})[\/](\d{1,2})/, shortY:true, y:1, m:2, d:3 },
     ];
 
@@ -526,21 +526,30 @@ function extractDateFromOCR(text) {
     return '';
 }
 
+// ── 圖片壓縮輔助函式（不放大原圖）────────────────────────
+function resizeImage(img, maxWidth, quality) {
+    const scale = Math.min(1, maxWidth / img.width);
+    compressCanvas.width  = Math.round(img.width * scale);
+    compressCanvas.height = Math.round(img.height * scale);
+    ctx.clearRect(0, 0, compressCanvas.width, compressCanvas.height);
+    ctx.drawImage(img, 0, 0, compressCanvas.width, compressCanvas.height);
+    return compressCanvas.toDataURL('image/jpeg', quality);
+}
+
+// ── 圖片上傳與 OCR 處理 ───────────────────────────────────
 function processImageFile(file) {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = function(event) {
         const img = new Image();
         img.onload = function() {
-            const MAX_WIDTH = 600;
-            const scale = MAX_WIDTH / img.width;
-            compressCanvas.width  = MAX_WIDTH;
-            compressCanvas.height = img.height * scale;
-            ctx.drawImage(img, 0, 0, compressCanvas.width, compressCanvas.height);
-
-            currentImageBase64 = compressCanvas.toDataURL('image/jpeg', 0.8);
-            imagePreview.src   = currentImageBase64;
+            // 1. 產生高解析圖供 OCR 與預覽（最大寬度 800px）
+            const ocrImageBase64 = resizeImage(img, 800, 0.85);
+            imagePreview.src = ocrImageBase64;
             imagePreview.style.display = 'block';
+
+            // 2. 產生極輕量縮圖供 localStorage 長期保存（最大寬度 180px，約 6-10KB/張）
+            currentThumbBase64 = resizeImage(img, 180, 0.6);
 
             statusText.style.color = '#007bff';
             statusText.innerText = '☁️ 正在上傳雲端辨識中，請稍候...';
@@ -552,7 +561,7 @@ function processImageFile(file) {
             }
 
             const formData = new FormData();
-            formData.append('base64Image', currentImageBase64);
+            formData.append('base64Image', ocrImageBase64);
             formData.append('language', 'jpn');
             formData.append('scale', 'true');
             formData.append('isTable', 'true');
@@ -565,19 +574,17 @@ function processImageFile(file) {
             })
             .then(r => r.json())
             .then(data => {
-                if (data.IsErroredOnProcessing) throw new Error(data.ErrorMessage[0]);
+                if (data.IsErroredOnProcessing || !data.ParsedResults || !data.ParsedResults[0]) {
+                    throw new Error(data.ErrorMessage ? data.ErrorMessage[0] : '辨識無回傳結果');
+                }
                 const text = data.ParsedResults[0].ParsedText;
-                console.log('OCR 結果：\n', text);
-
-                // 金額辨識
                 const amount = extractAmountFromOCR(text);
-                // 商店辨識
                 const store  = extractStoreFromOCR(text);
-                // 日期辨識
                 const receiptDate = extractDateFromOCR(text);
 
-                if (store && !storeInput.value) storeInput.value = store;
-                if (receiptDate && !receiptDateInput.value) receiptDateInput.value = receiptDate;
+                // 新收據辨識出資料時直接更新欄位
+                if (store) storeInput.value = store;
+                if (receiptDate) receiptDateInput.value = receiptDate;
 
                 if (amount > 0) {
                     jpyInput.value = amount;
@@ -586,7 +593,7 @@ function processImageFile(file) {
                     const parts = [`✅ 合計：¥${amount.toLocaleString()}`];
                     if (store) parts.push(`商店：${store}`);
                     if (receiptDate) parts.push(`日期：${receiptDate}`);
-                    statusText.innerText = parts.join('　');
+                    statusText.innerText = parts.join(' ');
                 } else {
                     statusText.style.color = 'orange';
                     statusText.innerText = store
@@ -610,41 +617,61 @@ cameraInput.addEventListener('change', e => processImageFile(e.target.files[0]))
 // ── 儲存紀錄 ──────────────────────────────────────────────
 saveBtn.addEventListener('click', () => {
     const jpy = parseFloat(jpyInput.value);
-    if (!jpy) { alert('請輸入日圓金額！'); return; }
+    if (!jpy || jpy <= 0) { alert('請輸入有效的日圓金額！'); return; }
 
     const record = {
         id: Date.now(),
         date: new Date().toLocaleDateString('zh-TW'),
-        receiptDate: receiptDateInput.value || '',
+        receiptDate: receiptDateInput.value || getLocalDateStr(),
         category: categoryInput.value,
         store: storeInput.value.trim() || '',
         amountJPY: jpy,
         amountTWD: Math.round(jpy * currentRate),
         note: noteInput.value.trim() || '無備註',
-        image: currentImageBase64
+        image: currentThumbBase64
     };
 
     const records = JSON.parse(localStorage.getItem('travel_records')) || [];
     records.unshift(record);
-    localStorage.setItem('travel_records', JSON.stringify(records));
 
-    // 清空表單
+    try {
+        localStorage.setItem('travel_records', JSON.stringify(records));
+    } catch (e) {
+        alert('❌ 儲存失敗：瀏覽器本機空間已滿！請先「備份 JSON」或「匯出 Excel」後清除舊紀錄。');
+        return;
+    }
+
+    // 重置表單（消費日期保留方便連續記帳）
     jpyInput.value = '';
     twdDisplay.innerText = 'NT$ 0';
     storeInput.value = '';
-    receiptDateInput.value = '';
     noteInput.value = '';
     imagePreview.style.display = 'none';
-    currentImageBase64 = '';
+    imagePreview.src = '';
+    currentThumbBase64 = '';
     cameraInput.value = '';
     statusText.style.color = 'green';
     statusText.innerText = '✅ 儲存成功！';
 
     renderAll();
-
-    // 滾動到總計卡片
     setTimeout(() => summaryCard.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
 });
+
+// ── 刪除單筆紀錄 ──────────────────────────────────────────
+function deleteRecord(id) {
+    if (!confirm('確定要刪除這筆紀錄嗎？')) return;
+    const records = JSON.parse(localStorage.getItem('travel_records')) || [];
+    const updated = records.filter(r => r.id !== id);
+    localStorage.setItem('travel_records', JSON.stringify(updated));
+    renderAll();
+}
+
+// ── 放大檢視縮圖 ──────────────────────────────────────────
+function viewImage(base64) {
+    if (!base64) return;
+    document.getElementById('modalImg').src = base64;
+    document.getElementById('imgModal').style.display = 'flex';
+}
 
 // ── 總計渲染 ──────────────────────────────────────────────
 function renderSummary(records) {
@@ -656,7 +683,7 @@ function renderSummary(records) {
     const count    = records.length;
 
     document.getElementById('summaryJPY').innerText = `¥ ${totalJPY.toLocaleString()}`;
-    document.getElementById('summaryTWD').innerText = `約 NT$ ${totalTWD.toLocaleString()}　共 ${count} 筆`;
+    document.getElementById('summaryTWD').innerText = `約 NT$ ${totalTWD.toLocaleString()} 共 ${count} 筆`;
 
     const catEmoji = { 飲食:'🍜', 交通:'🚃', 購物:'🛍️', 住宿:'🏨', 其他:'📌' };
     const catMap   = {};
@@ -667,10 +694,10 @@ function renderSummary(records) {
     Object.entries(catMap)
         .sort((a, b) => b[1] - a[1])
         .forEach(([cat, jpy]) => {
-            const pct = Math.round(jpy / totalJPY * 100);
+            const pct = totalJPY > 0 ? Math.round(jpy / totalJPY * 100) : 0;
             grid.innerHTML += `
                 <div class="summary-item">
-                    <div class="slabel">${catEmoji[cat] || ''} ${cat}</div>
+                    <div class="slabel">${catEmoji[cat] || ''} ${escapeHTML(cat)}</div>
                     <div class="svalue">¥${jpy.toLocaleString()} <span style="opacity:0.6;font-size:0.8em">${pct}%</span></div>
                 </div>`;
         });
@@ -687,22 +714,24 @@ function renderRecords(records) {
         const item = document.createElement('div');
         item.className = 'record-item';
         const imgHtml = record.image
-            ? `<img src="${record.image}" class="record-img">`
-            : `<div class="record-img" style="background:#eee;display:flex;align-items:center;justify-content:center;font-size:1.4em;">📷</div>`;
+            ? `<img src="${record.image}" class="record-img" onclick="viewImage('${record.image}')" alt="縮圖">`
+            : `<div class="record-img" style="background:#eee;display:flex;align-items:center;justify-content:center;font-size:1.4em;cursor:default;">📷</div>`;
+
         item.innerHTML = `
-            <div style="display:flex;align-items:center;min-width:0;">
+            <div style="display:flex;align-items:center;min-width:0;gap:10px;">
                 ${imgHtml}
                 <div style="min-width:0;">
-                    <span class="tag ${catClass[record.category] || ''}">${record.category}</span>
-                    ${record.store ? `<span style="font-size:0.85em;color:#555;font-weight:bold;">🏪 ${record.store}</span><br>` : ''}
-                    ${record.receiptDate ? `<span style="font-size:0.78em;color:#007bff;">📅 ${record.receiptDate}</span><br>` : ''}
-                    <strong style="word-break:break-all;">${record.note}</strong><br>
-                    <span style="font-size:0.8em;color:#888;">記帳：${record.date}</span>
+                    <span class="tag ${catClass[record.category] || ''}">${escapeHTML(record.category)}</span>
+                    ${record.store ? `<span style="font-size:0.85em;color:#555;font-weight:bold;">🏪 ${escapeHTML(record.store)}</span><br>` : ''}
+                    ${record.receiptDate ? `<span style="font-size:0.78em;color:#007bff;">📅 ${escapeHTML(record.receiptDate)}</span><br>` : ''}
+                    <strong style="word-break:break-all;">${escapeHTML(record.note)}</strong><br>
+                    <span style="font-size:0.78em;color:#888;">記帳：${escapeHTML(record.date)}</span>
                 </div>
             </div>
-            <div style="text-align:right;flex-shrink:0;margin-left:8px;">
+            <div style="text-align:right;flex-shrink:0;">
                 <div style="font-weight:bold;">¥ ${record.amountJPY.toLocaleString()}</div>
                 <div style="font-size:0.8em;color:#d9534f;">NT$ ${record.amountTWD.toLocaleString()}</div>
+                <button class="del-btn" onclick="deleteRecord(${record.id})">刪除</button>
             </div>`;
         recordList.appendChild(item);
     });
@@ -721,8 +750,9 @@ function exportJSON() {
     const blob = new Blob([JSON.stringify(records, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `travel_${new Date().toISOString().slice(0,10)}.json`;
+    a.download = `travel_${getLocalDateStr()}.json`;
     a.click();
+    URL.revokeObjectURL(a.href);
 }
 
 // ── 匯出 CSV ──────────────────────────────────────────────
@@ -731,12 +761,15 @@ function exportCSV() {
     if (!records.length) { alert('目前沒有紀錄可匯出。'); return; }
     const header = ['消費日期', '記帳日期', '分類', '商店', '備註', '日圓(JPY)', '台幣(TWD)'];
     const rows   = records.map(r => [r.receiptDate || '', r.date, r.category, r.store || '', r.note, r.amountJPY, r.amountTWD]);
-    const csv    = '\uFEFF' + [header, ...rows].map(r => r.map(v => `"${v}"`).join(',')).join('\n');
+    const csv    = '\uFEFF' + [header, ...rows]
+        .map(row => row.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))
+        .join('\n');
     const blob   = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `travel_${new Date().toISOString().slice(0,10)}.csv`;
+    a.download = `travel_${getLocalDateStr()}.csv`;
     a.click();
+    URL.revokeObjectURL(a.href);
 }
 
 // ── 匯出 Excel（依消費日期分組，含小計與總計）────────────
@@ -747,14 +780,12 @@ function exportExcel() {
 
     const wb = XLSX.utils.book_new();
 
-    // ── 排序：消費日期升冪，無日期放最後 ─────────────────
     const sorted = [...records].sort((a, b) => {
         const da = a.receiptDate || '9999';
         const db = b.receiptDate || '9999';
         return da.localeCompare(db);
     });
 
-    // ── 依消費日期分組 ────────────────────────────────────
     const groups = {};
     sorted.forEach(r => {
         const key = r.receiptDate || '（未填日期）';
@@ -762,17 +793,9 @@ function exportExcel() {
         groups[key].push(r);
     });
 
-    // ══════════════════════════════════════════════════════
     // 工作表 1：消費明細
-    // ══════════════════════════════════════════════════════
-    const wsData = [];
-
-    // 表頭
-    wsData.push(['消費日期', '分類', '商店', '備註', '日圓 (JPY)', '台幣 (TWD)']);
-
+    const wsData = [['消費日期', '分類', '商店', '備註', '日圓 (JPY)', '台幣 (TWD)']];
     let totalJPY = 0, totalTWD = 0;
-    const subtotalRows = []; // 記錄小計列的 row index（0-based）
-    let rowIdx = 1;
 
     Object.entries(groups).forEach(([date, items]) => {
         let dayJPY = 0, dayTWD = 0;
@@ -780,111 +803,21 @@ function exportExcel() {
             wsData.push([date, r.category, r.store || '', r.note, r.amountJPY, r.amountTWD]);
             dayJPY += r.amountJPY;
             dayTWD += r.amountTWD;
-            rowIdx++;
         });
-        // 日期小計列
         wsData.push([`${date} 小計`, '', '', '', dayJPY, dayTWD]);
-        subtotalRows.push(rowIdx);
-        rowIdx++;
         totalJPY += dayJPY;
         totalTWD += dayTWD;
     });
 
-    // 空白分隔
     wsData.push(['', '', '', '', '', '']);
-    rowIdx++;
-
-    // 總計列
-    const totalRowIdx = rowIdx;
     wsData.push(['✦ 旅行總計', '', '', '', totalJPY, totalTWD]);
 
     const ws1 = XLSX.utils.aoa_to_sheet(wsData);
-
-    // 欄寬
-    ws1['!cols'] = [
-        { wch: 18 }, // 消費日期
-        { wch: 8  }, // 分類
-        { wch: 22 }, // 商店
-        { wch: 24 }, // 備註
-        { wch: 14 }, // JPY
-        { wch: 14 }, // TWD
-    ];
-
-    // 凍結第一列（標題固定）
+    ws1['!cols'] = [{ wch: 18 }, { wch: 8 }, { wch: 22 }, { wch: 24 }, { wch: 14 }, { wch: 14 }];
     ws1['!freeze'] = { xSplit: 0, ySplit: 1 };
-
-    // 套用儲存格樣式（標題、小計、總計）
-    const HEADER_STYLE = {
-        font: { bold: true, color: { rgb: 'FFFFFF' }, sz: 11 },
-        fill: { fgColor: { rgb: '1A1A2E' } },
-        alignment: { horizontal: 'center', vertical: 'center' },
-        border: { bottom: { style: 'medium', color: { rgb: '007BFF' } } }
-    };
-    const SUBTOTAL_STYLE = {
-        font: { bold: true, color: { rgb: '1D6F42' }, sz: 10 },
-        fill: { fgColor: { rgb: 'E8F5E9' } },
-        alignment: { horizontal: 'right' },
-    };
-    const TOTAL_STYLE = {
-        font: { bold: true, color: { rgb: 'FFFFFF' }, sz: 12 },
-        fill: { fgColor: { rgb: 'D9534F' } },
-        alignment: { horizontal: 'center' },
-    };
-    const NUM_STYLE = {
-        numFmt: '#,##0',
-    };
-    const SUBTOTAL_NUM_STYLE = {
-        font: { bold: true, color: { rgb: '1D6F42' } },
-        fill: { fgColor: { rgb: 'E8F5E9' } },
-        numFmt: '#,##0',
-    };
-    const TOTAL_NUM_STYLE = {
-        font: { bold: true, color: { rgb: 'FFFFFF' }, sz: 12 },
-        fill: { fgColor: { rgb: 'D9534F' } },
-        numFmt: '#,##0',
-    };
-
-    const cols = ['A','B','C','D','E','F'];
-
-    // 標題列樣式
-    cols.forEach(c => {
-        const cell = ws1[`${c}1`];
-        if (cell) cell.s = HEADER_STYLE;
-    });
-
-    // 小計列樣式
-    subtotalRows.forEach(ri => {
-        const r = ri + 1; // 1-based
-        cols.forEach((c, ci) => {
-            const cell = ws1[`${c}${r}`];
-            if (!cell) return;
-            cell.s = (ci >= 4) ? SUBTOTAL_NUM_STYLE : SUBTOTAL_STYLE;
-        });
-    });
-
-    // 總計列樣式
-    const tr = totalRowIdx + 1;
-    cols.forEach((c, ci) => {
-        const cell = ws1[`${c}${tr}`];
-        if (!cell) return;
-        cell.s = (ci >= 4) ? TOTAL_NUM_STYLE : TOTAL_STYLE;
-    });
-
-    // 數字欄加千分位格式
-    for (let i = 2; i <= rowIdx; i++) {
-        ['E','F'].forEach(c => {
-            const cell = ws1[`${c}${i}`];
-            if (cell && typeof cell.v === 'number' && !subtotalRows.includes(i-1) && i !== tr) {
-                cell.s = NUM_STYLE;
-            }
-        });
-    }
-
     XLSX.utils.book_append_sheet(wb, ws1, '消費明細');
 
-    // ══════════════════════════════════════════════════════
     // 工作表 2：每日摘要
-    // ══════════════════════════════════════════════════════
     const s2Data = [['消費日期', '筆數', '日圓合計 (JPY)', '台幣合計 (TWD)']];
     Object.entries(groups).forEach(([date, items]) => {
         const jpy = items.reduce((s, r) => s + r.amountJPY, 0);
@@ -896,31 +829,9 @@ function exportExcel() {
     const ws2 = XLSX.utils.aoa_to_sheet(s2Data);
     ws2['!cols'] = [{ wch: 18 }, { wch: 8 }, { wch: 18 }, { wch: 18 }];
     ws2['!freeze'] = { xSplit: 0, ySplit: 1 };
-
-    // 摘要表標題 & 總計樣式
-    ['A','B','C','D'].forEach(c => {
-        const cell = ws2[`${c}1`];
-        if (cell) cell.s = HEADER_STYLE;
-    });
-    const s2LastRow = s2Data.length;
-    ['A','B','C','D'].forEach((c, ci) => {
-        const cell = ws2[`${c}${s2LastRow}`];
-        if (!cell) return;
-        cell.s = (ci >= 2) ? TOTAL_NUM_STYLE : TOTAL_STYLE;
-    });
-    // 數字格式
-    for (let i = 2; i < s2LastRow; i++) {
-        ['C','D'].forEach(c => {
-            const cell = ws2[`${c}${i}`];
-            if (cell && typeof cell.v === 'number') cell.s = NUM_STYLE;
-        });
-    }
-
     XLSX.utils.book_append_sheet(wb, ws2, '每日摘要');
 
-    // 輸出
-    const filename = `旅行記帳_${new Date().toISOString().slice(0,10)}.xlsx`;
-    XLSX.writeFile(wb, filename);
+    XLSX.writeFile(wb, `旅行記帳_${getLocalDateStr()}.xlsx`);
 }
 
 // ── 匯入 JSON ─────────────────────────────────────────────
@@ -934,13 +845,13 @@ importInput.addEventListener('change', function(e) {
             if (!Array.isArray(imported)) throw new Error('格式錯誤');
             const existing    = JSON.parse(localStorage.getItem('travel_records')) || [];
             const existingIds = new Set(existing.map(r => r.id));
-            const newItems    = imported.filter(r => !existingIds.has(r.id));
+            const newItems    = imported.filter(r => r && typeof r.id === 'number' && !existingIds.has(r.id));
             const merged      = [...newItems, ...existing].sort((a, b) => b.id - a.id);
             localStorage.setItem('travel_records', JSON.stringify(merged));
             alert(`✅ 匯入成功！新增 ${newItems.length} 筆，略過重複 ${imported.length - newItems.length} 筆。`);
             renderAll();
         } catch {
-            alert('❌ 匯入失敗，請確認為本 App 匯出的 JSON 檔案。');
+            alert('❌ 匯入失敗，請確認為本 App 匯出的 JSON 檔案或空間已滿。');
         }
         importInput.value = '';
     };
